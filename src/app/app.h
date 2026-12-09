@@ -19,6 +19,7 @@
 #include "outputs.h"
 
 struct tv_midi;
+struct tv_osc;
 struct tv_web;
 
 typedef struct {
@@ -57,6 +58,7 @@ typedef struct {
     double freeze_start;
     double fps, cpu_ms, gpu_ms;
     struct tv_midi *midi; /* NULL = running without MIDI */
+    struct tv_osc *osc;   /* NULL = running without OSC input */
     struct tv_web *web;   /* NULL = running without the web interface */
     int web_port;
 } tv_app;

@@ -29,11 +29,14 @@
  *   --profile        print where the frame time goes, once per second
  *   --novsync        do not wait for the display (benchmarking)
  *   --no-web         do not start the web interface (port 8090, docs/WEB.md)
+ *   --osc PORT       listen for Open Sound Control on this UDP port
+ *                    (docs/OSC.md); off unless given
  *   --ui-every N     with a show output, redraw the panel only every N-th frame
  *                    (default 3 = 20 Hz at 60 fps; the show gets every frame)
  */
 #include "app/app.h"
 #include "app/midi.h"
+#include "app/osc.h"
 #include "app/ui.h"
 #include "app/web.h"
 #include "core/padmap.h"
@@ -267,6 +270,7 @@ int main(int argc, char **argv)
     static tv_app a; /* large: keep it off the stack */
     const char *press = NULL;
     int windowed = 0, max_frames = 0, rw = 960, rh = 540, profile = 0, novsync = 0, ui_every = 3, no_web = 0;
+    int osc_port = 0; /* 0 = not asked for: OSC stays off */
     int triggers[MAX_TRIGGERS][2], n_triggers = 0;
     const char *dump = NULL, *comp_file = NULL, *shader_dir = NULL;
     const char *home = getenv("HOME");
@@ -314,6 +318,12 @@ int main(int argc, char **argv)
             }
         } else if (!strcmp(argv[i], "--no-web")) {
             no_web = 1;
+        } else if (!strcmp(argv[i], "--osc") && i + 1 < argc) {
+            osc_port = atoi(argv[++i]);
+            if (osc_port < 1 || osc_port > 65535) {
+                fprintf(stderr, "turvj: --osc wants a port from 1 to 65535\n");
+                return 2;
+            }
         } else if (!strcmp(argv[i], "--novsync")) {
             novsync = 1;
         } else if (!strcmp(argv[i], "--profile")) {
@@ -440,6 +450,10 @@ int main(int argc, char **argv)
     snprintf(midi_map, sizeof midi_map, "%s/TurVJ/midi.map", home);
     a.midi = tv_midi_open(midi_map);
 
+    if (osc_port > 0) {
+        a.osc = tv_osc_open(osc_port);
+    }
+
     if (!no_web) {
         a.web_port = WEB_PORT;
         /* ~/TurVJ/web.pin: the owner's own PIN (4 to 8 digits), the same on every run */
@@ -544,6 +558,7 @@ int main(int argc, char **argv)
         }
 
         tv_midi_poll(a.midi, &a, t_frame);
+        tv_osc_poll(a.osc, &a, t_frame);
         tv_web_poll(a.web, &a, t_frame);
         /* The programmed show: move on when the cue on air has run its time. */
         int cue = tv_cues_tick(&a.cues, t_frame, a.tempo.bpm);
@@ -644,6 +659,7 @@ int main(int argc, char **argv)
 
     tv_app_save(&a, 0);
     tv_web_stop(a.web);
+    tv_osc_close(a.osc);
     tv_midi_close(a.midi);
     tv_ui_destroy(ui);
     tv_engine_destroy(a.engine);
